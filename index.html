@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Focus Timer — 番茄钟</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#0d1117;--card:#161b22;--border:#30363d;--text:#c9d1d9;--text2:#8b949e;--accent:#58a6ff;--accent2:#3fb950;--error:#f85149;--warn:#d29922;--hover:#1f2937;--input:#0d1117}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;align-items:center;justify-content:center}
+.app{text-align:center;max-width:500px;width:100%;padding:20px}
+h1{font-size:28px;color:#fff;margin-bottom:4px}
+h1 .badge{font-size:12px;color:var(--accent2);background:rgba(63,185,80,.15);padding:2px 8px;border-radius:4px;margin-left:8px}
+.subtitle{font-size:13px;color:var(--text2);margin-bottom:30px}
+.privacy-badge{display:inline-flex;align-items:center;gap:4px;background:rgba(63,185,80,.1);border:1px solid rgba(63,185,80,.3);border-radius:10px;padding:2px 8px;font-size:10px;color:var(--accent2);margin-left:8px}
+.timer-container{position:relative;width:280px;height:280px;margin:0 auto 30px}
+.timer-circle{width:100%;height:100%;transform:rotate(-90deg)}
+.timer-circle-bg{fill:none;stroke:var(--border);stroke-width:8}
+.timer-circle-progress{fill:none;stroke-width:8;stroke-linecap:round;transition:stroke-dashoffset 1s linear}
+.timer-circle-progress.work{stroke:var(--accent)}
+.timer-circle-progress.break{stroke:var(--accent2)}
+.timer-circle-progress.long{stroke:var(--warn)}
+.timer-time{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:56px;font-weight:200;color:#fff;font-variant-numeric:tabular-nums}
+.timer-label{position:absolute;top:65%;left:50%;transform:translateX(-50%);font-size:14px;color:var(--text2);margin-top:4px}
+.controls{display:flex;gap:12px;justify-content:center;margin-bottom:24px}
+.btn{padding:10px 24px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);cursor:pointer;font-size:14px;transition:all .2s}
+.btn:hover{background:var(--hover);border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-size:16px;padding:12px 32px}
+.btn.primary:hover{background:#4090e0}
+.btn.stop{background:var(--error);color:#fff;border-color:var(--error)}
+.btn.stop:hover{background:#d43d3d}
+.modes{display:flex;gap:8px;justify-content:center;margin-bottom:24px}
+.mode{padding:8px 16px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--text2);cursor:pointer;font-size:13px;transition:all .15s}
+.mode:hover{border-color:var(--accent)}
+.mode.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.mode.active.break-mode{background:var(--accent2);border-color:var(--accent2)}
+.mode.active.long-mode{background:var(--warn);border-color:var(--warn)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:24px}
+.stat{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:16px}
+.stat .val{font-size:28px;font-weight:300;color:var(--accent)}
+.stat .lbl{font-size:11px;color:var(--text2);margin-top:4px}
+.settings{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:16px;text-align:left;margin-bottom:16px}
+.settings h3{font-size:14px;color:#fff;margin-bottom:12px}
+.row{display:flex;gap:12px;align-items:center;margin-bottom:8px}
+.row label{font-size:12px;color:var(--text2);min-width:100px}
+.row input[type=number]{width:60px;padding:4px 6px;background:var(--input);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:12px}
+.row span{font-size:11px;color:var(--text2)}
+.footer{font-size:11px;color:var(--text2);margin-top:20px}
+</style>
+</head>
+<body>
+<div class="app">
+<h1>🍅 Focus Timer <span class="badge">离线</span> <span class="privacy-badge">🔒 完全离线</span></h1>
+<p class="subtitle">番茄钟工作法 — 专注 25 分钟，休息 5 分钟</p>
+
+<div class="modes">
+<div class="mode active" onclick="switchMode('work')">🍅 工作</div>
+<div class="mode" onclick="switchMode('break')">☕ 短休息</div>
+<div class="mode" onclick="switchMode('long')">🌙 长休息</div>
+</div>
+
+<div class="timer-container">
+<svg class="timer-circle" viewBox="0 0 100 100">
+<circle class="timer-circle-bg" cx="50" cy="50" r="42"/>
+<circle class="timer-circle-progress work" id="progress" cx="50" cy="50" r="42" stroke-dasharray="263.89" stroke-dashoffset="0"/>
+</svg>
+<div class="timer-time" id="timerTime">25:00</div>
+<div class="timer-label" id="timerLabel">准备开始</div>
+</div>
+
+<div class="controls">
+<button class="btn primary" id="startBtn" onclick="toggleTimer()">▶ 开始</button>
+<button class="btn" onclick="resetTimer()">↻ 重置</button>
+<button class="btn" onclick="skipTimer()">⏭ 跳过</button>
+</div>
+
+<div class="stats">
+<div class="stat"><div class="val" id="todaySessions">0</div><div class="lbl">今日番茄</div></div>
+<div class="stat"><div class="val" id="todayMinutes">0</div><div class="lbl">今日专注(分)</div></div>
+<div class="stat"><div class="val" id="totalSessions">0</div><div class="lbl">总计番茄</div></div>
+</div>
+
+<div class="settings">
+<h3>⚙️ 设置</h3>
+<div class="row"><label>工作时长</label><input type="number" id="workMin" value="25" min="1" max="90" onchange="updateSettings()"><span>分钟</span></div>
+<div class="row"><label>短休息时长</label><input type="number" id="breakMin" value="5" min="1" max="30" onchange="updateSettings()"><span>分钟</span></div>
+<div class="row"><label>长休息时长</label><input type="number" id="longMin" value="15" min="1" max="60" onchange="updateSettings()"><span>分钟</span></div>
+<div class="row"><label>长休息间隔</label><input type="number" id="longInterval" value="4" min="2" max="10" onchange="updateSettings()"><span>个番茄</span></div>
+</div>
+
+<div class="footer">使用 Web Audio API 提示音 · 数据保存在本地 localStorage</div>
+</div>
+
+<script>
+var mode = 'work';
+var running = false;
+var timeLeft = 25 * 60;
+var totalTime = 25 * 60;
+var interval = null;
+var sessions = 0;
+var todayMinutes = 0;
+var todayKey = new Date().toISOString().slice(0, 10);
+
+// Load stats
+var stats = JSON.parse(localStorage.getItem('focusStats') || '{}');
+if (stats.date === todayKey) {
+  sessions = stats.sessions || 0;
+  todayMinutes = stats.minutes || 0;
+}
+var totalSessions = parseInt(localStorage.getItem('totalSessions') || '0');
+updateStats();
+
+var durations = { work: 25, break: 5, long: 15 };
+var longInterval = 4;
+
+function switchMode(m) {
+  if (running) return;
+  mode = m;
+  document.querySelectorAll('.mode').forEach(function(el, i) {
+    el.classList.remove('active', 'break-mode', 'long-mode');
+    if ((m === 'work' && i === 0) || (m === 'break' && i === 1) || (m === 'long' && i === 2)) {
+      el.classList.add('active');
+      if (m === 'break') el.classList.add('break-mode');
+      if (m === 'long') el.classList.add('long-mode');
+    }
+  });
+  totalTime = durations[mode] * 60;
+  timeLeft = totalTime;
+  updateDisplay();
+  updateProgress();
+  document.getElementById('timerLabel').textContent = '准备开始';
+}
+
+function toggleTimer() {
+  if (running) {
+    pauseTimer();
+  } else {
+    startTimer();
+  }
+}
+
+function startTimer() {
+  running = true;
+  document.getElementById('startBtn').textContent = '⏸ 暂停';
+  document.getElementById('startBtn').className = 'btn stop';
+  document.getElementById('timerLabel').textContent = mode === 'work' ? '专注中...' : '休息中...';
+  
+  interval = setInterval(function() {
+    timeLeft--;
+    if (timeLeft <= 0) {
+      clearInterval(interval);
+      running = false;
+      onTimerEnd();
+    }
+    updateDisplay();
+    updateProgress();
+  }, 1000);
+}
+
+function pauseTimer() {
+  running = false;
+  clearInterval(interval);
+  document.getElementById('startBtn').textContent = '▶ 继续';
+  document.getElementById('startBtn').className = 'btn primary';
+  document.getElementById('timerLabel').textContent = '已暂停';
+}
+
+function resetTimer() {
+  clearInterval(interval);
+  running = false;
+  timeLeft = totalTime;
+  updateDisplay();
+  updateProgress();
+  document.getElementById('startBtn').textContent = '▶ 开始';
+  document.getElementById('startBtn').className = 'btn primary';
+  document.getElementById('timerLabel').textContent = '准备开始';
+}
+
+function skipTimer() {
+  clearInterval(interval);
+  running = false;
+  onTimerEnd();
+}
+
+function onTimerEnd() {
+  playSound();
+  
+  if (mode === 'work') {
+    sessions++;
+    totalSessions++;
+    todayMinutes += durations.work;
+    saveStats();
+    updateStats();
+    
+    if (sessions % longInterval === 0) {
+      switchMode('long');
+    } else {
+      switchMode('break');
+    }
+  } else {
+    switchMode('work');
+  }
+  
+  document.getElementById('timerLabel').textContent = '时间到！';
+  // Auto-start after 3 seconds
+  setTimeout(function() { startTimer(); }, 3000);
+}
+
+function updateDisplay() {
+  var min = Math.floor(timeLeft / 60);
+  var sec = timeLeft % 60;
+  document.getElementById('timerTime').textContent = 
+    String(min).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+  
+  // Update page title
+  document.title = document.getElementById('timerTime').textContent + ' — Focus Timer';
+}
+
+function updateProgress() {
+  var progress = document.getElementById('progress');
+  var circumference = 2 * Math.PI * 42;
+  var offset = circumference * (1 - timeLeft / totalTime);
+  progress.style.strokeDashoffset = offset;
+  
+  // Update color
+  progress.className = 'timer-circle-progress ' + mode;
+}
+
+function updateSettings() {
+  durations.work = parseInt(document.getElementById('workMin').value) || 25;
+  durations.break = parseInt(document.getElementById('breakMin').value) || 5;
+  durations.long = parseInt(document.getElementById('longMin').value) || 15;
+  longInterval = parseInt(document.getElementById('longInterval').value) || 4;
+  
+  if (!running) {
+    totalTime = durations[mode] * 60;
+    timeLeft = totalTime;
+    updateDisplay();
+    updateProgress();
+  }
+}
+
+function saveStats() {
+  localStorage.setItem('focusStats', JSON.stringify({
+    date: todayKey,
+    sessions: sessions,
+    minutes: todayMinutes
+  }));
+  localStorage.setItem('totalSessions', totalSessions);
+}
+
+function updateStats() {
+  document.getElementById('todaySessions').textContent = sessions;
+  document.getElementById('todayMinutes').textContent = todayMinutes;
+  document.getElementById('totalSessions').textContent = totalSessions;
+}
+
+function playSound() {
+  try {
+    var ctx = new (window.AudioContext || window.webkitAudioContext)();
+    var osc = ctx.createOscillator();
+    var gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.frequency.value = 800;
+    gain.gain.value = 0.3;
+    osc.start();
+    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
+    osc.stop(ctx.currentTime + 0.5);
+    
+    setTimeout(function() {
+      var osc2 = ctx.createOscillator();
+      var gain2 = ctx.createGain();
+      osc2.connect(gain2);
+      gain2.connect(ctx.destination);
+      osc2.frequency.value = 1000;
+      gain2.gain.value = 0.3;
+      osc2.start();
+      gain2.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
+      osc2.stop(ctx.currentTime + 0.5);
+    }, 300);
+  } catch(e) {}
+}
+
+// Init
+updateDisplay();
+updateProgress();
+</script>
+</body>
+</html>
